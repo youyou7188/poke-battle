@@ -300,6 +300,16 @@ input, select, textarea { font-size: 16px !important; }
 .vs .side .nm, .vs .side .sub1 > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vs .side .forms { flex-wrap: nowrap; margin-top: auto; padding-top: 4px; }
 .vs .side .fbtn { flex: 1 1 0; min-width: 0; padding: 1px 2px; white-space: nowrap; }
+/* 相手のカードの「✕」(この相手を外す) */
+.vs .side { position: relative; }
+.sidex { position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--sub); font-size: 13px; line-height: 24px; padding: 0; }
+/* 「そのほかの技」を開いたときの一覧: 一覧を見ている間は「閉じる」が画面下(タブの上)に浮く */
+.restclose { position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 8px); display: flex; justify-content: center; padding: 6px 0 2px; pointer-events: none; }
+.restclose .btn { pointer-events: auto; box-shadow: 0 2px 10px rgba(0, 0, 0, .6); }
+/* 対戦カードの素早さの行。かるわざ・マルチスケイルのON/OFFを左右に置く */
+.spdrow { justify-content: center; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; font-size: 12px; }
+.spdrow .spd { white-space: nowrap; }
+.spdrow .abchip { font-size: 11px; padding: 1px 6px; min-height: 24px; min-width: 0; letter-spacing: -0.2px; }
 
 </style>
 <div id="app"></div>
@@ -416,7 +426,8 @@ window.PDATA = {"mons":[{"s":"venusaur","en":"Venusaur","n":"フシギバナ","n
     // タイプ一致にするので、変化後は特性を効果の無いもの(プレッシャー)に置き換えて計算する
     const tc = mods.typeChange && D.types[mods.typeChange];
     if (tc && /^(Protean|Libero)$/.test(opt.ability)) opt.ability = 'Pressure';
-    if (opt.ability === 'Unburden' && mods.itemGone) opt.abilityOn = true; // かるわざ発動(ジャイロボール等の素早さ比較用)
+    if (opt.ability === 'Unburden' && mods.abOn) opt.abilityOn = true; // かるわざ発動(状態欄のボタン。ジャイロボール等の素早さ比較用)
+    if (mods.abOff && /^(Multiscale|Shadow Shield)$/.test(opt.ability)) opt.ability = 'Pressure'; // マルチスケイルOFF(状態欄のボタン)
     let p = new C.Pokemon(gen, m.en, opt);
     // 残りHP: hpVal = 実数(自分), hpPct = %(相手)
     if ((mods.hpVal != null && mods.hpVal < p.rawStats.hp) || (mods.hpVal == null && mods.hpPct != null && mods.hpPct < 100)) {
@@ -571,7 +582,7 @@ window.PDATA = {"mons":[{"s":"venusaur","en":"Venusaur","n":"フシギバナ","n
     if (mods && mods.tailwind) mods4096.push(8192);
     const w = WEATHER[f.weather] || '', t = TERRAIN[f.terrain];
     // かるわざ: 持ち物を消費した後は素早さ2倍 (計算機の getFinalSpeed と同じ並び)
-    if ((p.hasAbility('Unburden') && mods && mods.itemGone) || (p.hasAbility('Chlorophyll') && w === 'Sun') || (p.hasAbility('Sand Rush') && w === 'Sand') ||
+    if ((p.hasAbility('Unburden') && mods && mods.abOn) || (p.hasAbility('Chlorophyll') && w === 'Sun') || (p.hasAbility('Sand Rush') && w === 'Sand') ||
       (p.hasAbility('Swift Swim') && w === 'Rain') || (p.hasAbility('Slush Rush') && w === 'Snow') ||
       (p.hasAbility('Surge Surfer') && t === 'Electric')) mods4096.push(8192);
     else if (p.hasAbility('Quick Feet') && p.status) mods4096.push(6144);
@@ -1827,7 +1838,7 @@ window.OCR_DIGITS = [
     const forms = cardForms(b);
     const formBtns = forms.length > 1 ? `<div class="forms">${forms.map((f) => `<button class="fbtn${f.s === m.s ? ' on' : ''}" title="${esc(f.n)}" data-a="sideform" data-w="${who}" data-v="${f.s}">${esc(formLabel(f, forms))}</button>`).join('')}</div>` : '';
     const ab = m.ab.includes(b.ability) ? b.ability : (m.ab[0] || '');
-    return `<div class="side${attacker ? ' atk' : ''}">
+    return `<div class="side${attacker ? ' atk' : ''}">${who === 'opp' ? '<button class="sidex" data-a="oppdel" aria-label="この相手を外す">✕</button>' : ''}
       <div class="srow"><img class="pic" src="${imgSrc(m)}" alt=""><div class="grow"><div class="nm" title="${esc(m.n)}">${esc(m.n.replace(/\(パルデア(.)\)/, '($1)'))}${mods.typeChange ? ' ' + tyChip(mods.typeChange) : ''}</div><div class="sub1"><div>${esc(b.nature)}・${esc(ab)}</div><div>${b.item && mods.itemGone ? `<s>${esc(b.item)}</s> 消費` : esc(b.item || 'もちものなし')}</div></div></div></div>${formBtns}
     </div>`;
   }
@@ -1838,7 +1849,8 @@ window.OCR_DIGITS = [
     const os = E.speed(effM(opp, S.oppMods), opp, S.oppMods, fl);
     let cls = 'tie', t = '同速';
     if (ms > os) { cls = 'win'; t = '自分が先'; } else if (ms < os) { cls = 'lose'; t = '相手が先'; }
-    return `<div class="row" style="justify-content:center;margin-top:4px;font-size:12px">素早さ <b>${ms}</b> vs <b>${os}</b> → <span class="${cls}">${t}</span></div>`;
+    // かるわざ・マルチスケイルのON/OFFは素早さの横(自分のは左・相手のは右)
+    return `<div class="row spdrow">${abilityChip('me')}<span class="spd">素早さ <b>${ms}</b> vs <b>${os}</b> → <span class="${cls}">${t}</span></span>${abilityChip('opp')}</div>`;
   }
 
   // 型・配分ボタン: 略称(太字) + 配分(小さく、H A B C D S 順)で全部そろえる
@@ -1901,11 +1913,19 @@ window.OCR_DIGITS = [
   // 状態: ランク補正・状態異常・HP・おいかぜ・タイプ変化 (自分・相手とも常に表示)
   // 持ち物を消費した(きのみ・ジュエル・ふうせん等)ことにできるか。メガストーンは消えないので対象外
   // かるわざのポケモンは、アプリで選べない持ち物(オボンのみ等)を持っていることが多いので、持ち物が未設定でも出す
+  const abEnOf = (who) => { const b = getBuild(who); return b ? E.abilityEn(effM(b, who === 'opp' ? S.oppMods : S.meMods), b.ability) : ''; };
+  // 特性のON/OFF (その特性のポケモンだけ): かるわざ=発動で素早さ2倍 / マルチスケイル=OFFでHP満タンでも半減しない
+  // 対戦カードの素早さの行に置く(自分のは左・相手のは右)
+  function abilityChip(who) {
+    const en = abEnOf(who), mods = who === 'opp' ? S.oppMods : S.meMods;
+    if (en === 'Unburden') return `<button class="chip sm abchip${mods.abOn ? ' on' : ''}" data-a="abon" data-w="${who}">かるわざ ${mods.abOn ? 'ON' : 'OFF'}</button>`;
+    if (en === 'Multiscale' || en === 'Shadow Shield') return `<button class="chip sm abchip${mods.abOff ? '' : ' on'}" data-a="aboff" data-w="${who}">${en === 'Multiscale' ? 'マルスケ' : 'ファントム'} ${mods.abOff ? 'OFF' : 'ON'}</button>`;
+    return '';
+  }
   const canConsume = (who) => {
     const b = getBuild(who);
     if (!b) return false;
-    const unburden = E.abilityEn(effM(b, who === 'opp' ? S.oppMods : S.meMods), b.ability) === 'Unburden';
-    return unburden ? !MEGA_TO[b.item] : !!(b.item && !MEGA_TO[b.item]);
+    return !!(b.item && !MEGA_TO[b.item]);
   };
   // 倒れた味方の数: おはかまいり(威力 50+50×数)・そうだいしょう(1体ごとに威力約1.1倍)。攻撃する側の数を、その技の行で選ぶ
   const faintedChips = (who) => {
@@ -2038,7 +2058,8 @@ window.OCR_DIGITS = [
     const more = rows.slice(lim).concat(restIds.map((id) => calcRow(att, def, id, S.dir)));
     if (more.length) {
       top += `<div class="row" style="margin-top:4px"><button class="btn sm" data-a="rest">${U.restOpen ? '閉じる' : 'そのほかの技 (' + more.length + ')'}</button></div>`;
-      if (U.restOpen) more.forEach((row) => { top += rowHTML(row); });
+      // 開いた一覧: 見ている間は「閉じる」が画面の下に浮いて、スクロールし直さなくても閉じられる(閉じたら「そのほかの技」の位置へ戻る)
+      if (U.restOpen) top += `<div class="restlist">${more.map(rowHTML).join('')}<div class="restclose"><button class="btn sm primary" data-a="rest">そのほかの技を閉じる</button></div></div>`;
     }
     return top + '</div></div>';
   }
@@ -2353,6 +2374,7 @@ window.OCR_DIGITS = [
       for (let fs = 14; el.scrollWidth > el.clientWidth + 1 && fs > 8; fs -= 0.5) el.style.fontSize = fs - 0.5 + 'px';
     });
     window.scrollTo(0, scrollY);
+    if (U.scrollRest) { U.scrollRest = false; const rb = document.querySelector('[data-a="rest"]'); if (rb) rb.scrollIntoView({ block: 'center' }); }
     document.querySelectorAll('[data-sheetbody]').forEach((el) => { if (sst[el.dataset.sheetbody]) el.scrollTop = sst[el.dataset.sheetbody]; });
     document.querySelectorAll('[data-hs]').forEach((el) => { if (hs[el.dataset.hs]) el.scrollLeft = hs[el.dataset.hs]; });
     if (keep) {
@@ -2367,7 +2389,7 @@ window.OCR_DIGITS = [
     S.recent = [slug].concat(S.recent.filter((s) => s !== slug)).slice(0, 8);
   }
   // ポケモンを替えたら、ランク補正・状態異常・HP・タイプ変化・メガは元に戻す(前のポケモンの設定が残らないように)。おいかぜは場の状態なので残す
-  const freshMods = (old) => ({ boosts: {}, status: '', hpPct: 100, hpVal: null, tailwind: !!(old && old.tailwind), form: '', typeChange: '', itemGone: false, fainted: (old && old.fainted) || 0 }); // 倒れた味方の数はチームの状態なので残す
+  const freshMods = (old) => ({ boosts: {}, status: '', hpPct: 100, hpVal: null, tailwind: !!(old && old.tailwind), form: '', typeChange: '', itemGone: false, abOn: false, abOff: false, fainted: (old && old.fainted) || 0 }); // 倒れた味方の数はチームの状態なので残す
   // 相手を選ぶ: 列にいれば、その枠に移って調整と状態(残りHP等)を引き継ぐ。いなければ今選んでいる枠に入れる(前のポケモンは消える)
   const OPP_KEEP = ['hpPct', 'hpVal', 'status', 'itemGone', 'form'];
   function stashOpp() {
@@ -2574,13 +2596,21 @@ window.OCR_DIGITS = [
     },
     tailwind: (t) => { const m = t.w === 'opp' ? S.oppMods : S.meMods; m.tailwind = !m.tailwind; },
     fainted: (t) => { (t.w === 'opp' ? S.oppMods : S.meMods).fainted = +t.v; },
-    itemgone: (t) => { const m = t.w === 'opp' ? S.oppMods : S.meMods; m.itemGone = !m.itemGone; },
+    itemgone: (t) => {
+      const m = t.w === 'opp' ? S.oppMods : S.meMods;
+      m.itemGone = !m.itemGone;
+      if (abEnOf(t.w) === 'Unburden') m.abOn = m.itemGone; // かるわざは消費と一緒に発動(ボタンで個別にも切替できる)
+    },
+    abon: (t) => { const m = t.w === 'opp' ? S.oppMods : S.meMods; m.abOn = !m.abOn; },
+    aboff: (t) => { const m = t.w === 'opp' ? S.oppMods : S.meMods; m.abOff = !m.abOff; },
+    // 相手を外す: 列のその枠を空きにする(枠は選んだまま。次に検索した相手がそこに入る)
+    oppdel: () => { S.oppRecent[S.oppSlot] = null; S.opp = null; S.oppMods = freshMods(S.oppMods); U.rq = ''; U.restOpen = false; },
     // 手で選んだ天候・フィールドは、特性で自動にしたものとして扱わない(ポケモンを替えても戻さない)
     weather: (t) => { S.field.weather = t.v; S.field.auto.weather = ''; },
     terrain: (t) => { S.field.terrain = t.v; S.field.auto.terrain = ''; },
     wall: (t) => { S.field[t.w][t.v] = !S.field[t.w][t.v]; },
     fl: (t) => { S.field[t.v] = !S.field[t.v]; },
-    rest: () => { U.restOpen = !U.restOpen; },
+    rest: () => { U.restOpen = !U.restOpen; if (!U.restOpen) U.scrollRest = true; }, // 閉じたら「そのほかの技」ボタンの位置へ戻る
     hits: (t) => { S.moveOpts[t.k] = Object.assign(S.moveOpts[t.k] || {}, { hits: +t.v }); },
     export: () => {
       const ta = document.getElementById('bk');
