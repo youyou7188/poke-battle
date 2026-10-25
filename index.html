@@ -307,9 +307,11 @@ input, select, textarea { font-size: 16px !important; }
 .restclose { position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 8px); display: flex; justify-content: center; padding: 6px 0 2px; pointer-events: none; }
 .restclose .btn { pointer-events: auto; box-shadow: 0 2px 10px rgba(0, 0, 0, .6); }
 /* 対戦カードの素早さの行。かるわざ・マルチスケイルのON/OFFを左右に置く */
-.spdrow { justify-content: center; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; font-size: 12px; }
+.spdrow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; min-height: 24px; padding: 0 7px 0 8px; } /* 素早さは常に真ん中。左右に同じ幅の枠。左右の余白はカードの枠1px+余白7px(中のボタンと端がそろう) */
+.spdrow .abl { justify-self: start; min-width: 0; } /* 自分のボタンは左端(自分のカードの「通常」とそろう) */
+.spdrow .abr { justify-self: end; min-width: 0; } /* 相手のボタンは右端(相手のカードの「メガ2」等とそろう) */
 .spdrow .spd { white-space: nowrap; }
-.spdrow .abchip { font-size: 11px; padding: 1px 6px; min-height: 24px; min-width: 0; letter-spacing: -0.2px; }
+.spdrow .abchip { font-size: 10.5px; padding: 1px 5px; min-height: 24px; min-width: 0; letter-spacing: -0.3px; white-space: nowrap; }
 
 </style>
 <div id="app"></div>
@@ -1850,7 +1852,7 @@ window.OCR_DIGITS = [
     let cls = 'tie', t = '同速';
     if (ms > os) { cls = 'win'; t = '自分が先'; } else if (ms < os) { cls = 'lose'; t = '相手が先'; }
     // かるわざ・マルチスケイルのON/OFFは素早さの横(自分のは左・相手のは右)
-    return `<div class="row spdrow">${abilityChip('me')}<span class="spd">素早さ <b>${ms}</b> vs <b>${os}</b> → <span class="${cls}">${t}</span></span>${abilityChip('opp')}</div>`;
+    return `<div class="spdrow"><span class="abl">${abilityChip('me')}</span><span class="spd">素早さ <b>${ms}</b> vs <b>${os}</b> → <span class="${cls}">${t}</span></span><span class="abr">${abilityChip('opp')}</span></div>`;
   }
 
   // 型・配分ボタン: 略称(太字) + 配分(小さく、H A B C D S 順)で全部そろえる
@@ -2374,7 +2376,8 @@ window.OCR_DIGITS = [
       for (let fs = 14; el.scrollWidth > el.clientWidth + 1 && fs > 8; fs -= 0.5) el.style.fontSize = fs - 0.5 + 'px';
     });
     window.scrollTo(0, scrollY);
-    if (U.scrollRest) { U.scrollRest = false; const rb = document.querySelector('[data-a="rest"]'); if (rb) rb.scrollIntoView({ block: 'center' }); }
+    // 「そのほかの技」を閉じたら、押した「閉じる」ボタンがあった画面上の位置に「そのほかの技」ボタンが来るようにする(画面が飛んで見えないように)
+    if (U.restAnchor != null) { const rb = document.querySelector('[data-a="rest"]'); if (rb) window.scrollBy(0, rb.getBoundingClientRect().top - U.restAnchor); U.restAnchor = null; }
     document.querySelectorAll('[data-sheetbody]').forEach((el) => { if (sst[el.dataset.sheetbody]) el.scrollTop = sst[el.dataset.sheetbody]; });
     document.querySelectorAll('[data-hs]').forEach((el) => { if (hs[el.dataset.hs]) el.scrollLeft = hs[el.dataset.hs]; });
     if (keep) {
@@ -2610,7 +2613,7 @@ window.OCR_DIGITS = [
     terrain: (t) => { S.field.terrain = t.v; S.field.auto.terrain = ''; },
     wall: (t) => { S.field[t.w][t.v] = !S.field[t.w][t.v]; },
     fl: (t) => { S.field[t.v] = !S.field[t.v]; },
-    rest: () => { U.restOpen = !U.restOpen; if (!U.restOpen) U.scrollRest = true; }, // 閉じたら「そのほかの技」ボタンの位置へ戻る
+    rest: () => { U.restOpen = !U.restOpen; if (!U.restOpen) U.restAnchor = U.clickTop; },
     hits: (t) => { S.moveOpts[t.k] = Object.assign(S.moveOpts[t.k] || {}, { hits: +t.v }); },
     export: () => {
       const ta = document.getElementById('bk');
@@ -2697,6 +2700,7 @@ window.OCR_DIGITS = [
     // ボタンを押したら入力欄のフォーカス(=キーボード)を外す。残すと再描画後もキーボードが開いたままになる
     const ae = document.activeElement;
     if (ae && ae !== t && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) ae.blur();
+    U.clickTop = t.getBoundingClientRect().top; // 押したボタンの画面上の位置(「そのほかの技」を閉じたときの位置合わせ用)
     if (fn(t.dataset) !== false) render();
   });
   // キーボードを閉じたあと、Androidのブラウザ内(iframe)で表示位置とタップ位置がずれることがあるため、位置を取り直す
